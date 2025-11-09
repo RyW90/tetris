@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>俄罗斯方块</title>
     <style>
         body {
@@ -14,6 +14,8 @@
             align-items: center;
             min-height: 100vh;
             font-family: Arial, sans-serif;
+            touch-action: none; /* 防止触摸时页面滚动 */
+            overflow: hidden;
         }
         
         .game-container {
@@ -23,6 +25,7 @@
             padding: 20px;
             border-radius: 10px;
             box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            align-items: flex-start;
         }
         
         canvas {
@@ -33,6 +36,8 @@
         .info-panel {
             color: white;
             width: 200px;
+            display: flex;
+            flex-direction: column;
         }
         
         .info-box {
@@ -67,10 +72,15 @@
             border-radius: 5px;
             width: 100%;
             margin-top: 10px;
+            transition: background-color 0.2s;
         }
         
         button:hover {
             background-color: #45a049;
+        }
+        
+        button:active {
+            background-color: #3d8b40;
         }
         
         .game-over {
@@ -84,11 +94,100 @@
             border-radius: 10px;
             text-align: center;
             display: none;
+            z-index: 100;
         }
         
         .game-over h1 {
             color: #f44336;
             margin-bottom: 20px;
+        }
+        
+        /* 触屏按钮样式 */
+        .touch-controls {
+            display: none;
+            background-color: #333;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 20px;
+        }
+        
+        .control-row {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .control-btn {
+            width: 50px;
+            height: 50px;
+            font-size: 24px;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            background-color: #555;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            user-select: none;
+            -webkit-user-select: none;
+            transition: background-color 0.1s;
+        }
+        
+        .control-btn:active {
+            background-color: #777;
+        }
+        
+        .control-btn.large {
+            width: 110px;
+        }
+        
+        /* 触屏设备显示设置 */
+        @media (max-width: 768px) {
+            .game-container {
+                flex-direction: column;
+                align-items: center;
+                padding: 10px;
+                gap: 10px;
+            }
+            
+            .info-panel {
+                width: 100%;
+                max-width: 300px;
+                flex-direction: row;
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+            
+            .info-box {
+                flex: 1;
+                margin-bottom: 10px;
+                min-width: 140px;
+            }
+            
+            .touch-controls {
+                display: block;
+                width: 100%;
+                box-sizing: border-box;
+            }
+            
+            .controls {
+                display: none;
+            }
+            
+            #nextCanvas {
+                width: 80px;
+                height: 80px;
+            }
+        }
+        
+        @media (pointer: coarse) {
+            .touch-controls {
+                display: block;
+            }
         }
     </style>
 </head>
@@ -101,7 +200,7 @@
                 <div class="score" id="score">0</div>
             </div>
             <div class="info-box">
-                <h2>下一个方块</h2>
+                <h2>下一个</h2>
                 <canvas id="nextCanvas" width="120" height="120"></canvas>
             </div>
             <div class="info-box controls">
@@ -113,6 +212,20 @@
             </div>
             <button id="startBtn">开始游戏</button>
             <button id="pauseBtn">暂停</button>
+            
+            <!-- 触屏控制按钮 -->
+            <div class="touch-controls">
+                <h2 style="text-align: center; margin: 0 0 10px 0;">触摸控制</h2>
+                <div class="control-row">
+                    <button class="control-btn" id="btnLeft">←</button>
+                    <button class="control-btn" id="btnRotate">↑</button>
+                    <button class="control-btn" id="btnRight">→</button>
+                </div>
+                <div class="control-row">
+                    <button class="control-btn large" id="btnDown">↓ 加速下落</button>
+                    <button class="control-btn large" id="btnPause">⏸</button>
+                </div>
+            </div>
         </div>
     </div>
     
@@ -358,7 +471,7 @@
         document.addEventListener('keydown', (e) => {
             // 空格键处理：暂停/继续（游戏运行时有效）
             if (e.key === ' ') {
-                e.preventDefault(); // 防止页面滚动
+                e.preventDefault();
                 if (gameRunning) {
                     togglePause();
                 }
@@ -387,6 +500,126 @@
             }
             draw();
         });
+        
+        // 触屏控制函数
+        let moveInterval = null;
+        
+        function setupTouchControls() {
+            const btnLeft = document.getElementById('btnLeft');
+            const btnRight = document.getElementById('btnRight');
+            const btnRotate = document.getElementById('btnRotate');
+            const btnDown = document.getElementById('btnDown');
+            const btnPause = document.getElementById('btnPause');
+            
+            // 左移按钮
+            const startLeft = () => {
+                if (gameRunning && !gamePaused) {
+                    currentPiece.move(-1, 0);
+                    draw();
+                    moveInterval = setInterval(() => {
+                        if (gameRunning && !gamePaused) {
+                            currentPiece.move(-1, 0);
+                            draw();
+                        }
+                    }, 150);
+                }
+            };
+            
+            const stopLeft = () => {
+                clearInterval(moveInterval);
+            };
+            
+            btnLeft.addEventListener('mousedown', startLeft);
+            btnLeft.addEventListener('mouseup', stopLeft);
+            btnLeft.addEventListener('mouseleave', stopLeft);
+            btnLeft.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                startLeft();
+            });
+            btnLeft.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                stopLeft();
+            });
+            
+            // 右移按钮
+            const startRight = () => {
+                if (gameRunning && !gamePaused) {
+                    currentPiece.move(1, 0);
+                    draw();
+                    moveInterval = setInterval(() => {
+                        if (gameRunning && !gamePaused) {
+                            currentPiece.move(1, 0);
+                            draw();
+                        }
+                    }, 150);
+                }
+            };
+            
+            const stopRight = () => {
+                clearInterval(moveInterval);
+            };
+            
+            btnRight.addEventListener('mousedown', startRight);
+            btnRight.addEventListener('mouseup', stopRight);
+            btnRight.addEventListener('mouseleave', stopRight);
+            btnRight.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                startRight();
+            });
+            btnRight.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                stopRight();
+            });
+            
+            // 旋转按钮
+            btnRotate.addEventListener('click', () => {
+                if (gameRunning && !gamePaused) {
+                    currentPiece.rotate();
+                    draw();
+                }
+            });
+            btnRotate.addEventListener('touchstart', (e) => e.preventDefault());
+            
+            // 加速下落按钮
+            let softDropInterval = null;
+            const startSoftDrop = () => {
+                if (gameRunning && !gamePaused) {
+                    clearInterval(softDropInterval);
+                    softDropInterval = setInterval(() => {
+                        if (gameRunning && !gamePaused && currentPiece) {
+                            if (currentPiece.move(0, 1)) {
+                                score += 1;
+                                document.getElementById('score').textContent = score;
+                                draw();
+                            }
+                        }
+                    }, 50);
+                }
+            };
+            
+            const stopSoftDrop = () => {
+                clearInterval(softDropInterval);
+            };
+            
+            btnDown.addEventListener('mousedown', startSoftDrop);
+            btnDown.addEventListener('mouseup', stopSoftDrop);
+            btnDown.addEventListener('mouseleave', stopSoftDrop);
+            btnDown.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                startSoftDrop();
+            });
+            btnDown.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                stopSoftDrop();
+            });
+            
+            // 暂停/继续按钮
+            btnPause.addEventListener('click', () => {
+                if (gameRunning) {
+                    togglePause();
+                }
+            });
+        }
         
         // 开始游戏
         function startGame() {
@@ -420,6 +653,9 @@
         // 绑定按钮事件
         document.getElementById('startBtn').addEventListener('click', startGame);
         document.getElementById('pauseBtn').addEventListener('click', togglePause);
+        
+        // 初始化触屏控制
+        setupTouchControls();
         
         // 初始化
         initBoard();
